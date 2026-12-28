@@ -11,7 +11,29 @@ docker compose up -d --build
 
 Open http://localhost:8080
 
-Development without rebuilding the image:
+## Deploy on a server
+
+Any Linux server with Docker (2 CPU / 4 GB RAM works for a few million leads; give it more for 100M+).
+
+```
+git clone https://github.com/abdulmanan69/DataBank.git
+cd DataBank
+sh deploy.sh
+```
+
+`deploy.sh` creates `.env` with a generated web password and database password (it prints the web password once),
+then builds and starts everything. Open `http://<server-ip>:8080` and sign in.
+
+- Update to the newest code: run `sh deploy.sh` again. Leads are kept (Docker volume `chdata`).
+- Choose your own values on first run: `APP_PASSWORD=mypass PORT=80 sh deploy.sh`.
+- Open the port in the server firewall, for example `ufw allow 8080/tcp`.
+- The site is plain HTTP. For HTTPS put it behind a reverse proxy (Caddy, Nginx, Traefik) or deploy through Coolify:
+  new resource, Docker Compose, this repository, and set `APP_PASSWORD` and `CLICKHOUSE_PASSWORD` in its environment.
+- Backup: `docker run --rm -v databank_chdata:/d -v $PWD:/b alpine tar czf /b/databank-backup.tgz -C /d .` while the stack is stopped.
+
+## Development
+
+Without rebuilding the image:
 
 ```
 docker compose up -d clickhouse

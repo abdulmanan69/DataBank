@@ -10,19 +10,17 @@ docker compose version >/dev/null 2>&1 || { echo "The 'docker compose' plugin is
 
 if [ ! -f .env ]; then
   gen() { head -c 48 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c "$1"; }
-  APP="${APP_PASSWORD:-$(gen 16)}"
   cat > .env <<ENV
-APP_PASSWORD=$APP
 CLICKHOUSE_PASSWORD=$(gen 24)
 DEDUPE_MODE=${DEDUPE_MODE:-phone_vehicle}
 PORT=${PORT:-8080}
 ENV
   chmod 600 .env
   echo "Created .env"
-  echo "Web password: $APP   (stored in .env, change it there and run this script again)"
 fi
 
 [ -d .git ] && git pull --ff-only 2>/dev/null || true
 docker compose up -d --build
 PORT_NOW=$(grep '^PORT=' .env | cut -d= -f2)
 echo "DataBank is running on port ${PORT_NOW:-8080}:  http://<server-ip>:${PORT_NOW:-8080}"
+echo "First sign-in:  user admin  password admin123  -> change it right after signing in (top right, Change Password)."

@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
 import { rows, exec, stream } from './ch.js';
+import * as auth from './auth.js';
 import { migrate, DATA_COLS, DEDUPE_MODE } from './schema.js';
 import { DelimParser, detectDelimiter } from './parser.js';
 import { analyze, TARGETS, TARGET_SET } from './detect.js';
@@ -20,8 +21,6 @@ const PUBLIC = path.join(ROOT, 'public');
 const DATA_DIR = process.env.DATA_DIR || path.join(ROOT, 'data');
 const UPLOADS = path.join(DATA_DIR, 'uploads');
 const PORT = Number(process.env.PORT || 8080);
-const PASSWORD = process.env.APP_PASSWORD || '';
-const TOKEN = PASSWORD ? crypto.createHmac('sha256', PASSWORD).update('databank-session').digest('hex') : '';
 
 const SELECT_COLS = `hex(key) AS id, ${DATA_COLS.join(', ')}, source_file, import_id, toString(imported_at) AS imported_at`;
 const SORTABLE = new Set([...DATA_COLS.filter((c) => c !== 'extra' && c !== 'comments'), 'imported_at', 'source_file']);
@@ -50,12 +49,6 @@ async function readJson(req) {
   const t = await readBody(req);
   try { return t ? JSON.parse(t) : {}; } catch { bad('Invalid JSON'); }
 }
-const safeEq = (a, b) => a.length === b.length && crypto.timingSafeEqual(Buffer.from(a), Buffer.from(b));
-function authed(req) {
-  if (!PASSWORD) return true;
-  const m = /(?:^|;\s*)db_auth=([a-f0-9]+)/.exec(req.headers.cookie || '');
-  return !!m && safeEq(m[1], TOKEN);
-}
 const hexId = (s) => (/^[0-9A-Fa-f]{32}$/.test(s) ? s.toUpperCase() : bad('Bad lead id'));
 
 async function analyzeUpload(up, opts = {}) {
@@ -81,14 +74,28 @@ async function analyzeUpload(up, opts = {}) {
 const routes = [];
 const route = (method, pattern, fn) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), fn });
 
+const clientIp = (req) => req.socket.remoteAddress || '';
 route('POST', '/api/login', async (req, res) => {
-  const { password } = await readJson(req);
-  if (!PASSWORD || (typeof password === 'string' && safeEq(crypto.createHash('sha256').update(password).digest('hex'), crypto.createHash('sha256').update(PASSWORD).digest('hex')))) {
-    return send(res, 200, { ok: true }, { 'Set-Cookie': `db_auth=${TOKEN}; HttpOnly; SameSite=Strict; Path=/; Max-Age=2592000` });
-  }
-  await new Promise((r) => setTimeout(r, 600));
-  bad('Wrong password', 401);
+  const ip = clientIp(req);
+  if (auth.blocked(ip)) bad('Too many wrong tries. Wait 15 minutes.', 429);
+  const b = await readJson(req);
+  const r = auth.login(b.username, b.password, ip);
+  if (!r) { await new Promise((w) => setTimeout(w, 700)); bad('Wrong user name or password', 403); }
+  send(res, 200, r.me, { 'Set-Cookie': r.cookie });
 });
+route('POST', '/api/logout', async (req, res) => send(res, 200, { ok: true }, { 'Set-Cookie': auth.logoutCookie }));
+route('GET', '/api/me', async (req, res) => send(res, 200, req.user));
+route('POST', '/api/password', async (req, res) => {
+  const b = await readJson(req);
+  send(res, 200, { ok: true }, { 'Set-Cookie': await auth.changePassword(req.user.user, b.current, b.next) });
+});
+
+// ----- users (admin only) -----
+const adminOnly = (req) => { if (req.user.role !== 'admin') bad('Only an admin can manage users.', 403); };
+route('GET', '/api/users', async (req, res) => { adminOnly(req); send(res, 200, { users: auth.listUsers() }); });
+route('POST', '/api/users', async (req, res) => { adminOnly(req); const b = await readJson(req); await auth.addUser(b.username, b.password, b.role); send(res, 200, { ok: true }); });
+route('POST', '/api/users/:name/password', async (req, res, p) => { adminOnly(req); const b = await readJson(req); await auth.resetPassword(decodeURIComponent(p.name), b.password); send(res, 200, { ok: true }); });
+route('DELETE', '/api/users/:name', async (req, res, p) => { adminOnly(req); await auth.removeUser(decodeURIComponent(p.name), req.user.user); send(res, 200, { ok: true }); });
 
 route('GET', '/api/meta', async (req, res) => {
   send(res, 200, {
@@ -285,7 +292,8 @@ const server = http.createServer(async (req, res) => {
       if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'Method not allowed');
       return await serveStatic(req, res, url.pathname);
     }
-    if (url.pathname !== '/api/login' && !authed(req)) return send(res, 401, { error: 'Login required' });
+    req.user = auth.authed(req);
+    if (url.pathname !== '/api/login' && !req.user) return send(res, 401, { error: 'Login required' });
     for (const r of routes) {
       if (r.method !== req.method) continue;
       const m = r.re.exec(url.pathname);
@@ -311,9 +319,10 @@ async function start() {
       await new Promise((r) => setTimeout(r, 2000));
     }
   }
+  const isDefault = await auth.initAuth(DATA_DIR);
   await initImporter();
   await rebuildScrubSet();
   await rebuildExportedSet();
-  server.listen(PORT, () => console.log(`DataBank on http://localhost:${PORT}  (dedupe: ${DEDUPE_MODE}${PASSWORD ? ', password on' : ''})`));
+  server.listen(PORT, () => console.log(`DataBank on http://localhost:${PORT}  (dedupe: ${DEDUPE_MODE})${isDefault ? '  Sign in with admin / admin123 and change the password.' : ''}`));
 }
 start().catch((e) => { console.error(e); process.exit(1); });

@@ -180,3 +180,5 @@ html:has(dialog[open]) { overflow: hidden; }
 [hidden] { display: none !important; }
 .formgrid input[type="checkbox"], .formgrid input[type="radio"] { display: inline; width: auto; }
 #foot { text-align: center; padding: 0.6rem; color: var(--muted); background: var(--page); border-top: 1px solid var(--line-strong); }
+#warn { background: #a11; color: #fff; padding: 0.4rem 0.9rem; font-weight: 700; }
+#warn a { color: #fff; text-decoration: underline; }

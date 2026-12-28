@@ -66,19 +66,57 @@ async function api(path, body, method) {
 let loginPromise = null;
 function login() {
   loginPromise ||= new Promise((resolve) => {
-    const pw = h('input', { type: 'password', autocomplete: 'current-password', style: 'width:100%' });
-    openDialog({
-      title: 'Sign In',
-      body: h('label', {}, 'Password', pw),
-      actions: [{ label: 'Sign In', primary: true, onClick: async () => {
-        const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw.value }) });
-        if (!r.ok) { toast('Wrong password', true); return false; }
-        loginPromise = null;
-        resolve();
-      } }],
-    });
+    const user = h('input', { type: 'text', autocomplete: 'username', value: 'admin' });
+    const pw = h('input', { type: 'password', autocomplete: 'current-password' });
+    let done = false;
+    const submit = async () => {
+      const r = await fetch('/api/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ username: user.value, password: pw.value }) });
+      if (!r.ok) { toast((await r.json().catch(() => ({}))).error || 'Sign in failed', true); pw.select(); return false; }
+      done = true;
+      loginPromise = null;
+      dlg.removeEventListener('close', reopen);
+      dlg.close();
+      resolve();
+      showAccount(await r.json());
+      return false;
+    };
+    const reopen = () => { if (!done) show(); };   // signing in is required: the box comes back if dismissed
+    const show = () => {
+      openDialog({ title: 'Sign In to DataBank', body: h('div', { class: 'formgrid', style: 'grid-template-columns:1fr' }, h('label', {}, 'User name', user), h('label', {}, 'Password', pw)), actions: [{ label: 'Sign In', primary: true, onClick: submit }] });
+      pw.onkeydown = user.onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); submit().catch((err) => toast(err.message, true)); } };
+      pw.focus();
+    };
+    dlg.addEventListener('close', reopen);
+    show();
   });
   return loginPromise;
+}
+
+function showAccount(me) {
+  S.me = me;
+  $('#acct-user').textContent = me.user;
+  $('#lnk-users-wrap').hidden = me.role !== 'admin';
+  $('#warn').hidden = !me.defaultPassword;
+  if (me.defaultPassword && !dlg.open) passwordDialog(true);
+}
+
+function passwordDialog(first) {
+  const cur = h('input', { type: 'password', autocomplete: 'current-password', value: first ? 'admin123' : '' });
+  const n1 = h('input', { type: 'password', autocomplete: 'new-password', minlength: 8 });
+  const n2 = h('input', { type: 'password', autocomplete: 'new-password', minlength: 8 });
+  openDialog({
+    title: 'Change Password',
+    body: h('div', {},
+      first ? h('p', { class: 'note' }, 'You are using the default password admin123. Anyone who knows this software knows it. Set your own now.') : null,
+      h('div', { class: 'formgrid', style: 'grid-template-columns:1fr' }, h('label', {}, 'Current password', cur), h('label', {}, 'New password (8 characters or more)', n1), h('label', {}, 'New password again', n2))),
+    actions: [{ label: 'Change Password', primary: true, onClick: async () => {
+      if (n1.value !== n2.value) { toast('The two new passwords do not match.', true); return false; }
+      await api('/api/password', { current: cur.value, next: n1.value });
+      $('#warn').hidden = true;
+      toast('Password changed. Other devices are signed out.');
+    } }],
+  });
+  n1.focus();
 }
 
 // ---------- state ----------
@@ -153,6 +191,9 @@ $('#side-search').addEventListener('submit', (e) => {
   if (location.hash === '#leads') route(); else location.hash = '#leads';
 });
 for (const id of ['#side-new', '#lnk-new']) $(id).addEventListener('click', (e) => { e.preventDefault(); newLeadDialog(); });
+$('#lnk-password').addEventListener('click', (e) => { e.preventDefault(); passwordDialog(false); });
+$('#warn-change').addEventListener('click', (e) => { e.preventDefault(); passwordDialog(true); });
+$('#lnk-logout').addEventListener('click', async (e) => { e.preventDefault(); await fetch('/api/logout', { method: 'POST' }); location.reload(); });
 $('#lnk-refresh').addEventListener('click', (e) => { e.preventDefault(); refreshStats(); route(); });
 
 // ---------- home ----------
@@ -897,6 +938,50 @@ async function viewScrub() {
   );
 }
 
+// ---------- users ----------
+async function viewUsers() {
+  let users;
+  try { ({ users } = await api('/api/users')); } catch (e) { return main.replaceChildren(h('div', { class: 'title' }, h('h1', {}, 'Users')), h('div', { class: 'empty' }, e.message)); }
+  const name = h('input', { type: 'text', autocomplete: 'off', maxlength: 32 });
+  const pw = h('input', { type: 'text', autocomplete: 'off', minlength: 8 });
+  const role = h('select', {}, h('option', { value: 'user' }, 'User: everything except managing users'), h('option', { value: 'admin' }, 'Admin: everything, including users'));
+  const add = async (e) => {
+    e.preventDefault();
+    try { await api('/api/users', { username: name.value, password: pw.value, role: role.value }); toast(`User ${name.value.trim().toLowerCase()} added.`); viewUsers(); } catch (err) { toast(err.message, true); }
+  };
+  const reset = (u) => {
+    const np = h('input', { type: 'text', autocomplete: 'off', style: 'width:100%' });
+    openDialog({ title: `New Password for ${u.user}`, body: h('label', {}, 'New password (8 characters or more)', np), actions: [{ label: 'Set Password', primary: true, onClick: async () => {
+      await api(`/api/users/${encodeURIComponent(u.user)}/password`, { password: np.value });
+      toast(`Password set. ${u.user} is signed out everywhere.`);
+      viewUsers();
+    } }] });
+    np.focus();
+  };
+  main.replaceChildren(
+    h('div', { class: 'title' }, h('h1', {}, 'Users'), h('span', { class: 'muted' }, 'Each person signs in with their own user name and password.')),
+    h('h2', { class: 'bar' }, 'Accounts'),
+    h('div', { class: 'section' }, h('table', { class: 'grid' },
+      h('thead', {}, h('tr', {}, ['User name', 'Role', 'Password', ''].map((t) => h('th', { scope: 'col' }, t)))),
+      h('tbody', {}, users.map((u) => h('tr', {},
+        h('td', {}, u.user, u.user === S.me?.user ? h('span', { class: 'muted' }, ' (you)') : ''),
+        h('td', {}, u.role === 'admin' ? 'Admin' : 'User'),
+        h('td', {}, u.defaultPassword ? h('span', { class: 'short' }, 'still admin123') : 'set'),
+        h('td', {}, u.user === S.me?.user
+          ? h('button', { class: 'btn', onclick: () => passwordDialog(false) }, 'Change my password')
+          : [h('button', { class: 'btn', onclick: () => reset(u) }, 'Set new password'), ' ',
+            h('button', { class: 'btn', onclick: () => confirmDialog('Remove User', `Remove the account "${u.user}"? That person can no longer sign in. Leads and exports are not affected.`, 'Remove User', async () => { await api('/api/users/' + encodeURIComponent(u.user), null, 'DELETE'); toast('User removed.'); viewUsers(); }) }, 'Remove')]),
+      ))),
+    )),
+    h('h2', { class: 'bar' }, 'Add a User'),
+    h('div', { class: 'section' }, h('form', { class: 'inner', onsubmit: add },
+      h('div', { class: 'formgrid', style: 'max-width:44rem' },
+        h('label', {}, 'User name', name), h('label', {}, 'Password (8 characters or more)', pw), h('label', { class: 'full' }, 'Role', role)),
+      h('p', {}, h('button', { class: 'btn primary', type: 'submit' }, 'Add User')),
+      h('p', { class: 'hint' }, 'Give the person their user name and password. They can change the password after signing in (Change Password, top right).'))),
+  );
+}
+
 // ---------- router ----------
 function route() {
   const [tab, arg] = (location.hash.slice(1) || 'home').split('/');
@@ -911,6 +996,7 @@ function route() {
   else if (tab === 'history') viewHistory();
   else if (tab === 'exports') viewExports();
   else if (tab === 'scrub') viewScrub();
+  else if (tab === 'users') viewUsers();
   else viewHome();
 }
 
@@ -921,6 +1007,7 @@ function route() {
     main.replaceChildren(h('div', { class: 'empty' }, 'Cannot reach the server: ' + e.message));
     return;
   }
+  api('/api/me').then(showAccount).catch(() => {});
   renderRecent();
   renderSaved().catch(() => {});
   window.addEventListener('hashchange', route);

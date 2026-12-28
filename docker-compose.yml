@@ -20,6 +20,7 @@ services:
     environment:
       CLICKHOUSE_URL: http://clickhouse:8123
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-databank}
+      APP_USER: ${APP_USER:-}
       APP_PASSWORD: ${APP_PASSWORD:-}
       DEDUPE_MODE: ${DEDUPE_MODE:-phone_vehicle}
       DATA_DIR: /data

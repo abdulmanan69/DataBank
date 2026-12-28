@@ -5,11 +5,11 @@ A lead bank for VICIdial exports. Upload files, keep one copy of every lead, fil
 ## Run
 
 ```
-copy .env.example .env      (set APP_PASSWORD before putting it on a network)
+copy .env.example .env
 docker compose up -d --build
 ```
 
-Open http://localhost:8080
+Open http://localhost:8080 and sign in with **admin / admin123**. Change the password right away (Change Password, top right).
 
 ## Deploy on a server
 
@@ -21,14 +21,17 @@ cd DataBank
 sh deploy.sh
 ```
 
-`deploy.sh` creates `.env` with a generated web password and database password (it prints the web password once),
-then builds and starts everything. Open `http://<server-ip>:8080` and sign in.
+`deploy.sh` creates `.env` with a generated database password, then builds and starts everything.
+Open `http://<server-ip>:8080`, sign in with **admin / admin123**, and change the password at once: the default is public knowledge.
+
+Recommended server: Ubuntu Server 24.04 LTS (64-bit x86), Docker installed with `curl -fsSL https://get.docker.com | sh`.
 
 - Update to the newest code: run `sh deploy.sh` again. Leads are kept (Docker volume `chdata`).
-- Choose your own values on first run: `APP_PASSWORD=mypass PORT=80 sh deploy.sh`.
+- Another port on first run: `PORT=80 sh deploy.sh`.
+- Forgot the password: `docker compose exec app rm /data/auth.json && docker compose restart app` resets it to admin / admin123.
 - Open the port in the server firewall, for example `ufw allow 8080/tcp`.
 - The site is plain HTTP. For HTTPS put it behind a reverse proxy (Caddy, Nginx, Traefik) or deploy through Coolify:
-  new resource, Docker Compose, this repository, and set `APP_PASSWORD` and `CLICKHOUSE_PASSWORD` in its environment.
+  new resource, Docker Compose, this repository, and set `CLICKHOUSE_PASSWORD` in its environment.
 - Backup: `docker run --rm -v databank_chdata:/d -v $PWD:/b alpine tar czf /b/databank-backup.tgz -C /d .` while the stack is stopped.
 
 ## Development
@@ -60,6 +63,14 @@ npm start
   Columns that match nothing are kept with the lead as extra fields. You confirm the mapping before each import.
 - **Files**: delimited text (tab, comma, pipe, semicolon), any size. Excel files must be saved as CSV first.
 
+## Sign-in and users
+
+- First sign-in: **admin / admin123**. A red bar stays on screen until that password is changed.
+- **Change Password** and **Sign Out** are at the top right.
+- **Users** (top right, admins only): add accounts, set a new password for someone, remove an account.
+  Role "User" can do everything except manage users; role "Admin" can do everything.
+- Passwords are stored as scrypt hashes in `auth.json` on the app's data volume. Ten wrong tries from one address lock sign-in for 15 minutes.
+
 ## Scrub lists and exports
 
 - **Scrub lists** (Scrub Lists tab): DNC, Blacklist, Sold, or any name. Upload a file or paste numbers; every phone number found is added.
@@ -77,7 +88,7 @@ Developing: point the dev server at its own database so test data never mixes wi
 
 | Name | Meaning |
 | --- | --- |
-| `APP_PASSWORD` | Password for the web interface. Empty means no login. |
+| `APP_USER`, `APP_PASSWORD` | Optional first-start account instead of admin / admin123. Ignored once the account exists. |
 | `DEDUPE_MODE` | `phone_vehicle` or `phone`. |
 | `CLICKHOUSE_PASSWORD` | Database password. |
 | `PORT` | Web port, default 8080. |
@@ -91,6 +102,8 @@ server/importer.js   import queue, worker pool, duplicate check
 server/worker.js     parse + normalize a block of the file
 server/detect.js     column detection
 server/normalize.js  cleaning and splitting of values
+server/auth.js       accounts, sessions, password hashing
+server/zip.js        zip writer for multi-file exports
 server/exporter.js   export runs, percentage mix, no-repeat tracking
 server/scrub.js      scrub lists (DNC, blacklist, sold)
 server/filters.js    filter definitions, JSON -> SQL (bound parameters only)

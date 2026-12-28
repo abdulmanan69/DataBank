@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DataBank</title>
+<link rel="stylesheet" href="/app.css">
+</head>
+<body>
+<div id="page">
+  <header id="top">
+    <div class="brand"><span class="logo">DATABANK</span></div>
+    <nav class="toplinks" aria-label="Utility">
+      <a href="#import">Import Leads</a> | <a href="#exports">Exports</a> | <a href="#scrub">Scrub Lists</a> | <a href="#history">Import History</a> | <a href="#" id="lnk-new">New Lead</a> | <a href="#" id="lnk-refresh">Refresh</a>
+    </nav>
+  </header>
+
+  <div id="body">
+    <aside id="side">
+      <section class="sbox">
+        <h2 class="shead">Bank Status</h2>
+        <div class="sbody" id="side-status">Loading…</div>
+      </section>
+
+      <section class="sbox">
+        <h2 class="shead">Search</h2>
+        <form class="sbody" id="side-search">
+          <label>Phone #<input name="phone" inputmode="numeric" autocomplete="off"></label>
+          <label>Last Name<input name="last_name" autocomplete="off"></label>
+          <label>First Name<input name="first_name" autocomplete="off"></label>
+          <label>City<input name="city" autocomplete="off"></label>
+          <label>Zip<input name="zip" inputmode="numeric" autocomplete="off"></label>
+          <div class="srow"><a href="#leads" id="side-adv">Advanced</a> <button type="submit">Go</button></div>
+        </form>
+      </section>
+
+      <section class="sbox">
+        <h2 class="shead">Create</h2>
+        <ul class="sbody slist">
+          <li><a href="#" id="side-new"><span class="ic ic-lead"></span>Lead</a></li>
+          <li><a href="#import"><span class="ic ic-import"></span>Import File</a></li>
+          <li><a href="#leads"><span class="ic ic-list"></span>Filtered List</a></li>
+        </ul>
+      </section>
+
+      <section class="sbox">
+        <h2 class="shead">Recently Viewed</h2>
+        <ul class="sbody slist" id="side-recent"></ul>
+      </section>
+
+      <section class="sbox">
+        <h2 class="shead">Favorite Lists</h2>
+        <ul class="sbody slist" id="side-saved"></ul>
+      </section>
+    </aside>
+
+    <div id="content">
+      <nav id="tabs" aria-label="Main">
+        <a href="#home" data-tab="home"><span class="ic ic-home"></span>Home</a>
+        <a href="#leads" data-tab="leads"><span class="ic ic-lead"></span>Leads</a>
+        <a href="#import" data-tab="import"><span class="ic ic-import"></span>Import</a>
+        <a href="#exports" data-tab="exports"><span class="ic ic-list"></span>Exports</a>
+        <a href="#scrub" data-tab="scrub"><span class="ic ic-scrub"></span>Scrub Lists</a>
+        <a href="#history" data-tab="history"><span class="ic ic-hist"></span>Import History</a>
+      </nav>
+      <main id="main" tabindex="-1"></main>
+    </div>
+  </div>
+  <footer id="foot">Developed by <a href="https://github.com/abdulmanan69" target="_blank" rel="noopener"><b>abdulmanan69</b></a></footer>
+</div>
+
+<dialog id="dlg" aria-labelledby="dlg-title">
+  <form method="dialog" id="dlg-form">
+    <h2 id="dlg-title" class="bar"></h2>
+    <div id="dlg-body"></div>
+    <div id="dlg-actions"></div>
+  </form>
+</dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>

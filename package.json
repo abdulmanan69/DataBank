@@ -1,0 +1,12 @@
+{
+  "name": "databank",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "node server/index.js",
+    "dev": "node --watch server/index.js",
+    "sample": "node scripts/gen-sample.js"
+  },
+  "engines": { "node": ">=20" }
+}
